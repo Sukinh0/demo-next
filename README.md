@@ -154,3 +154,9 @@ Um único serviço sobe tudo (`start.py`): backend + frontend na porta pública 
 - Build: `Dockerfile` na raiz (ou Nixpacks com `pip install -r requirements-deploy.txt` e start `python start.py`).
 - Porta exposta: **8003**.
 - Variáveis opcionais: `WHATSAPP_NUMBER` (somente dígitos, ex.: `5581999999999`), `AGENCY_NAME`, `NEXT_DEMO=1` (força o modo demonstração).
+
+## Cache de voos, coletor e painel de rotas
+- `GET /api/flights` usa, nesta ordem: cache recente → consulta ao vivo → último valor guardado (aviso "consultado em dd/mm às hh:mm").
+- Painel da agência: `/admin.html` (frequência: todo dia / a cada 3 dias / semanal, horário, janela de datas e rotas).
+- Coletor (mini PC com IP residencial): veja `coletor/README.md`.
+- Variáveis no servidor: `INGEST_TOKEN`, `ADMIN_PASSWORD`, `DATA_DIR=/data` (volume persistente em `/data`).

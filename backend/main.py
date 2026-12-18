@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -22,10 +23,15 @@ from pathlib import Path
 from typing import Any, Optional
 
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+
+try:
+    from . import store
+except ImportError:  # executado fora do pacote
+    import store  # type: ignore
 
 # ---------------------------------------------------------------------------
 # Configuracao (centralizada; pode ser alterada por variaveis de ambiente)
@@ -43,6 +49,9 @@ AGENCY_NAME = os.getenv("AGENCY_NAME", "Next Destinos")
 # Se vazio, o frontend oferece apenas "copiar cotacao".
 WHATSAPP_NUMBER = re.sub(r"\D", "", os.getenv("WHATSAPP_NUMBER", ""))
 # NEXT_DEMO=1 forca o modo demonstracao (dados locais) para todas as consultas.
+# Segredos do coletor (envia os voos) e do painel de rotas. Sem eles, os endpoints ficam desligados.
+INGEST_TOKEN = os.getenv("INGEST_TOKEN", "")
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 DEMO_FORCED = os.getenv("NEXT_DEMO", "").strip() in {"1", "true", "True", "sim"}
 
 IATA_RE = re.compile(r"^[A-Za-z]{3}$")
@@ -229,13 +238,13 @@ def demo_scenario_text() -> str:
             "hotéis em Recife de 10/02/2027 a 17/02/2027 para 1 adulto.")
 
 
-def base_meta(source: str) -> dict:
+def base_meta(source: str, queried_at: Optional[str] = None) -> dict:
     meta = {"ok": True, "source": source}
     if source == "demo":
         meta["queried_at"] = demo_meta()["queried_at"]
         meta["demo_label"] = "MODO DEMONSTRAÇÃO — Dados previamente consultados"
     else:
-        meta["queried_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        meta["queried_at"] = queried_at or datetime.now(timezone.utc).isoformat(timespec="seconds")
     return meta
 
 
@@ -326,7 +335,7 @@ def normalize_flight(item: dict) -> Optional[dict]:
     }
 
 
-def build_flights_payload(raw: Any, source: str, req: dict) -> dict:
+def build_flights_payload(raw: Any, source: str, req: dict, queried_at: Optional[str] = None) -> dict:
     if not isinstance(raw, list):
         raise ApiError(502, "bad_response", "Formato inesperado na resposta do serviço de voos.")
     flights = [f for f in (normalize_flight(i) for i in raw) if f]
@@ -334,7 +343,7 @@ def build_flights_payload(raw: Any, source: str, req: dict) -> dict:
     priced = [f for f in flights if f["price"] is not None]
     cheapest = min(priced, key=lambda f: f["price"])["id"] if priced else None
     shortest = min(flights, key=lambda f: f["duration_minutes"])["id"] if flights else None
-    return {**base_meta(source), "request": req, "count": len(flights), "cheapest_id": cheapest,
+    return {**base_meta(source, queried_at), "request": req, "count": len(flights), "cheapest_id": cheapest,
             "shortest_id": shortest, "currency_requested": DEFAULT_CURRENCY, "currency_confirmed": False,
             "price_scope_confirmed": True, "flights": flights}  # preco = total do grupo (verificado: cresce com o n. de adultos)
 
@@ -357,9 +366,24 @@ async def api_flights(request: Request, origin: str, destination: str, date: str
         raw = load_demo(f"flights_{o}_{d}_{req['date']}.json")
         return build_flights_payload(raw, "demo", req)
 
-    raw = await upstream(request, FLIGHTS_URL, "/flights",
-                         {"origin": o, "destination": d, "date": req["date"], "adults": n, "currency": cur},
-                         FLIGHTS_TIMEOUT, "passagens aéreas")
+    # Ordem: cache recente -> consulta ao vivo -> ultimo valor guardado (se a consulta falhar).
+    use_cache = cur == DEFAULT_CURRENCY
+    cached = store.get_flights(o, d, req["date"], n) if use_cache else None
+    if cached:
+        max_age = (store.get_config()["settings"]["frequency_days"] + 1) * 86400
+        age = (datetime.now(timezone.utc) - datetime.fromisoformat(cached["fetched_at"])).total_seconds()
+        if age <= max_age:
+            return build_flights_payload(cached["raw"], "cache", req, cached["fetched_at"])
+    try:
+        raw = await upstream(request, FLIGHTS_URL, "/flights",
+                             {"origin": o, "destination": d, "date": req["date"], "adults": n, "currency": cur},
+                             FLIGHTS_TIMEOUT, "passagens aéreas")
+    except ApiError:
+        if cached:
+            return build_flights_payload(cached["raw"], "cache_stale", req, cached["fetched_at"])
+        raise
+    if use_cache and isinstance(raw, list) and raw:
+        store.put_flights(o, d, req["date"], n, raw)
     return build_flights_payload(raw, "live", req)
 
 
@@ -643,6 +667,88 @@ async def api_config():
     sc = demo_meta() if (DEMO_DIR / "meta.json").exists() else None
     return {"agency": AGENCY_NAME, "whatsapp_number": WHATSAPP_NUMBER or None, "demo_forced": DEMO_FORCED,
             "demo_scenario": sc["scenario"] if sc else None, "demo_queried_at": sc["queried_at"] if sc else None}
+
+
+# ---------------------------------------------------------------------------
+# Coletor (job agendado em outro computador) e painel de rotas
+# ---------------------------------------------------------------------------
+def _auth(secret: str, given: Optional[str], name: str) -> None:
+    if not secret:
+        raise ApiError(503, "not_configured", f"{name} não está configurado no servidor.")
+    if not given or not hmac.compare_digest(secret.encode(), given.encode()):
+        raise ApiError(401, "unauthorized", "Acesso não autorizado.")
+
+
+def _clean_routes(items: Any) -> list[dict]:
+    if not isinstance(items, list) or len(items) > 50:
+        raise ApiError(422, "invalid_params", "Lista de rotas inválida (máximo de 50 rotas).")
+    out, seen = [], set()
+    for it in items:
+        o, d = v_iata(str((it or {}).get("origin", "")), "origin"), v_iata(str((it or {}).get("destination", "")), "destination")
+        if o == d:
+            raise ApiError(422, "invalid_params", f"Origem e destino iguais em {o}.")
+        n = v_adults(int((it or {}).get("adults", 1)))
+        both = bool((it or {}).get("both_ways", False))
+        key = (o, d, n)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({"id": f"{o}-{d}-{n}", "origin": o, "destination": d, "adults": n, "both_ways": both})
+    return out
+
+
+@app.get("/api/collector/config")
+async def collector_config(x_ingest_token: Optional[str] = Header(None)):
+    _auth(INGEST_TOKEN, x_ingest_token, "INGEST_TOKEN")
+    return {"ok": True, **store.get_config()}
+
+
+@app.post("/api/collector/ingest")
+async def collector_ingest(request: Request, x_ingest_token: Optional[str] = Header(None)):
+    _auth(INGEST_TOKEN, x_ingest_token, "INGEST_TOKEN")
+    body = await request.json()
+    o, d = v_iata(str(body.get("origin", "")), "origin"), v_iata(str(body.get("destination", "")), "destination")
+    day = v_date(str(body.get("date", "")), "date")
+    n = v_adults(int(body.get("adults", 1)))
+    raw = body.get("raw")
+    if not isinstance(raw, list) or not raw:
+        raise ApiError(422, "invalid_params", "O campo 'raw' deve ser uma lista não vazia de voos.")
+    store.put_flights(o, d, day.isoformat(), n, raw)
+    return {"ok": True}
+
+
+@app.post("/api/collector/status")
+async def collector_status(request: Request, x_ingest_token: Optional[str] = Header(None)):
+    _auth(INGEST_TOKEN, x_ingest_token, "INGEST_TOKEN")
+    body = await request.json()
+    keys = ("last_run_at", "running", "done", "total", "ok", "failed", "message")
+    store.set_status({k: body[k] for k in keys if k in body})
+    return {"ok": True}
+
+
+@app.get("/api/admin/config")
+async def admin_get(x_admin_key: Optional[str] = Header(None)):
+    _auth(ADMIN_PASSWORD, x_admin_key, "ADMIN_PASSWORD")
+    return {"ok": True, **store.get_config(), "cache": store.cache_stats()}
+
+
+@app.put("/api/admin/config")
+async def admin_put(request: Request, x_admin_key: Optional[str] = Header(None)):
+    _auth(ADMIN_PASSWORD, x_admin_key, "ADMIN_PASSWORD")
+    body = await request.json()
+    st = body.get("settings") or {}
+    freq, hour, window = int(st.get("frequency_days", 1)), int(st.get("hour", 3)), int(st.get("window_days", 30))
+    if freq not in store.FREQUENCIES or not 0 <= hour <= 23 or not 7 <= window <= 60:
+        raise ApiError(422, "invalid_params", "Frequência (1, 3 ou 7 dias), horário (0-23) ou janela (7-60 dias) inválidos.")
+    cfg = store.update_config({"frequency_days": freq, "hour": hour, "window_days": window}, _clean_routes(body.get("routes")))
+    return {"ok": True, **cfg, "cache": store.cache_stats()}
+
+
+@app.post("/api/admin/run-now")
+async def admin_run_now(x_admin_key: Optional[str] = Header(None)):
+    _auth(ADMIN_PASSWORD, x_admin_key, "ADMIN_PASSWORD")
+    store.request_run_now()
+    return {"ok": True}
 
 
 @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "DELETE"], include_in_schema=False)

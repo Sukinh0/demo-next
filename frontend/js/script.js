@@ -77,6 +77,11 @@ const pad = n => String(n).padStart(2, '0');
 const fmtDur = m => `${Math.floor(m / 60)}h${pad(m % 60)}`;
 const fmtTime = iso => iso.slice(11, 16);
 const fmtDate = iso => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
+const fmtDateTime = iso => {
+  const d = new Date(iso); if (isNaN(d)) return '';
+  const p = n => String(n).padStart(2, '0');
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)} às ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const nightsBetween = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000);
@@ -449,6 +454,12 @@ function renderFlights() {
   const anyDemo = legs.some(l => state.legs[l]?.data?.source === 'demo');
   let html = `<div class="results-section"><div class="section-title"><h2>Passagens disponíveis</h2><span class="sub">${esc(route)} · ${dates} · ${plural(t.adults, 'adulto', 'adultos')}</span></div>`;
   if (anyDemo) html += demoNotice('demo');
+  const cached = legs.map(l => state.legs[l]?.data).filter(x => x && (x.source === 'cache' || x.source === 'cache_stale'));
+  if (cached.length) {
+    const when = fmtDateTime(cached.map(x => x.queried_at).sort()[0]);
+    const stale = cached.some(x => x.source === 'cache_stale');
+    html += `<div class="notice">Valores de referência consultados em <strong>${when}</strong>${stale ? ' (a consulta em tempo real está indisponível no momento)' : ''}. Disponibilidade e preço final são confirmados pela nossa equipe.</div>`;
+  }
   if (t.roundtrip) html += `<div class="notice">O preço de ida e volta é a <strong>soma de duas pesquisas independentes</strong> (ida e volta), e não necessariamente uma tarifa oficial de ida e volta.</div>`;
   html += `<div class="notice warn">* Preços estimados. A fonte de passagens não informa a moeda: o valor foi solicitado em reais (BRL), mas isso não pode ser confirmado.${t.adults > 1 ? ' Para ' + t.adults + ' adultos, o valor de cada voo já é o total do grupo (nos testes, cresce na proporção do número de passageiros); por isso não é multiplicado.' : ''}</div>`;
   if (t.roundtrip) {

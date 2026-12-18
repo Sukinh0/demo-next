@@ -14,3 +14,5 @@ analise/
 # Sistema
 .DS_Store
 Thumbs.db
+data/
+coletor/estado.json

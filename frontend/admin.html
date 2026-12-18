@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Rotas monitoradas — Next Destinos</title>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:860px;margin:24px auto;padding:0 16px;color:#14213d;background:#f6f8fb}
+  h1{font-size:1.4rem;color:#0b2545} section{background:#fff;border:1px solid #dde3ec;border-radius:10px;padding:16px;margin:16px 0}
+  label{display:inline-flex;flex-direction:column;font-size:.85rem;gap:4px;margin-right:14px}
+  input,select{padding:7px;border:1px solid #b8c2d1;border-radius:6px;font-size:1rem}
+  input.iata{width:72px;text-transform:uppercase} input.num{width:64px}
+  table{width:100%;border-collapse:collapse} td,th{padding:6px 4px;text-align:left;font-size:.9rem}
+  button{padding:8px 14px;border:0;border-radius:6px;background:#0b2545;color:#fff;font-size:.95rem;cursor:pointer}
+  button.sec{background:#e3e9f2;color:#0b2545} button.del{background:#fde8e8;color:#a11}
+  .muted{color:#5b6b82;font-size:.85rem} #msg{margin-top:10px;font-weight:600}
+  .ok{color:#14733a} .err{color:#a11}
+</style>
+</head>
+<body>
+<h1>Rotas monitoradas</h1>
+<section id="login">
+  <label>Senha do painel<input type="password" id="pw" autocomplete="current-password"></label>
+  <button id="enter" type="button">Entrar</button>
+  <div id="loginmsg" class="err"></div>
+</section>
+<div id="app" hidden>
+  <section>
+    <h2 style="font-size:1.05rem;margin-top:0">Atualização automática</h2>
+    <label>Frequência
+      <select id="freq"><option value="1">Todo dia</option><option value="3">A cada 3 dias</option><option value="7">Uma vez por semana</option></select>
+    </label>
+    <label>Horário (Brasília)<select id="hour"></select></label>
+    <label>Janela de datas (dias à frente)<input class="num" id="window" type="number" min="7" max="60"></label>
+    <p class="muted">Para cada rota, o coletor consulta todas as datas dos próximos dias da janela e guarda os valores de referência.</p>
+  </section>
+  <section>
+    <h2 style="font-size:1.05rem;margin-top:0">Rotas</h2>
+    <table><thead><tr><th>Origem</th><th>Destino</th><th>Adultos</th><th>Ida e volta</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+    <p><button class="sec" id="add" type="button">+ Adicionar rota</button></p>
+    <p class="muted">Use o código do aeroporto (3 letras), por exemplo GRU, CGH, MAO, BOG, BRC. "Ida e volta" também monitora o trecho inverso.</p>
+  </section>
+  <p><button id="save" type="button">Salvar</button> <button class="sec" id="run" type="button">Atualizar agora</button></p>
+  <div id="msg"></div>
+  <section><h2 style="font-size:1.05rem;margin-top:0">Situação</h2><div id="status" class="muted"></div></section>
+</div>
+<script src="js/admin.js"></script>
+</body>
+</html>
