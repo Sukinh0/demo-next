@@ -4,27 +4,29 @@ Roda em um computador com IP residencial (mini PC). Consulta o Google Flights
 pelo servico local de voos, e envia os resultados ao servidor do site.
 A frequencia, o horario, as rotas e a janela de datas vem do painel (/admin.html).
 
-Variaveis de ambiente:
-  SERVER_URL     endereco do site, ex.: https://demo-next.kndevs.tech
-  INGEST_TOKEN   mesmo valor configurado no servidor
-  FLIGHTS_PROXY  (opcional) proxy para o servico de voos
+Configuracao: na primeira execucao o programa pergunta o endereco do site e o token
+e guarda em "coletor-config.json" (ao lado do programa). Tambem aceita as variaveis
+de ambiente SERVER_URL e INGEST_TOKEN. FLIGHTS_PROXY (opcional) define um proxy.
 """
 from __future__ import annotations
 
 import json
 import os
-import subprocess
 import sys
+import threading
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
 
+FROZEN = getattr(sys, "frozen", False)
 ROOT = Path(__file__).resolve().parent.parent
-STATE_FILE = Path(__file__).resolve().parent / "estado.json"
-SERVER = os.getenv("SERVER_URL", "").rstrip("/")
-TOKEN = os.getenv("INGEST_TOKEN", "")
+BASE = Path(sys.executable).parent if FROZEN else Path(__file__).resolve().parent  # onde ficam config e estado
+STATE_FILE = BASE / "estado.json"
+CONFIG_FILE = BASE / "coletor-config.json"
+SERVER = ""
+TOKEN = ""
 LOCAL_URL = os.getenv("FLIGHTS_SERVICE_URL", "http://127.0.0.1:8011").rstrip("/")
 BRT = timezone(timedelta(hours=-3))  # Brasil sem horario de verao
 POLL_SECONDS = 60
@@ -51,19 +53,43 @@ def server(method: str, path: str, **kw):
     return r.json()
 
 
-def start_local_service() -> subprocess.Popen | None:
+def start_local_service() -> None:
+    """Sobe o servico de voos dentro do proprio programa (thread), em 127.0.0.1."""
     if os.getenv("FLIGHTS_SERVICE_URL"):
-        return None  # servico ja esta rodando por fora
-    env = {**os.environ}
-    p = subprocess.Popen([sys.executable, "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", "8011"],
-                         cwd=str(ROOT / "teste-fast-flights"), env=env)
+        return  # servico ja esta rodando por fora
+    import uvicorn
+    if not FROZEN:
+        sys.path.insert(0, str(ROOT / "teste-fast-flights"))
+    import main as flights_service  # teste-fast-flights/main.py
+    server_ = uvicorn.Server(uvicorn.Config(flights_service.app, host="127.0.0.1", port=8011, log_level="warning"))
+    threading.Thread(target=server_.run, daemon=True).start()
     for _ in range(40):
         try:
             if httpx.get(LOCAL_URL + "/", timeout=2).status_code == 200:
-                return p
+                return
         except httpx.HTTPError:
-            time.sleep(1)
-    raise RuntimeError("Servico local de voos nao iniciou.")
+            time.sleep(0.5)
+    raise RuntimeError("O servico local de voos nao iniciou.")
+
+
+def load_config() -> None:
+    """Le endereco e token (ambiente -> arquivo -> pergunta na primeira execucao)."""
+    global SERVER, TOKEN
+    saved: dict = {}
+    try:
+        saved = json.loads(CONFIG_FILE.read_text("utf-8"))
+    except (OSError, ValueError):
+        pass
+    SERVER = (os.getenv("SERVER_URL") or saved.get("server_url") or "").strip().rstrip("/")
+    TOKEN = (os.getenv("INGEST_TOKEN") or saved.get("token") or "").strip()
+    if (not SERVER or not TOKEN) and sys.stdin and sys.stdin.isatty():
+        print("Primeira execucao: informe os dados que a equipe tecnica enviou.")
+        SERVER = input("Endereco do site (ex.: https://demo-next.kndevs.tech): ").strip().rstrip("/")
+        TOKEN = input("Token do coletor: ").strip()
+        CONFIG_FILE.write_text(json.dumps({"server_url": SERVER, "token": TOKEN}), "utf-8")
+        print(f"Dados salvos em {CONFIG_FILE.name}.")
+    if SERVER and not SERVER.startswith("http"):
+        SERVER = "https://" + SERVER
 
 
 def is_due(cfg: dict, st: dict, now: datetime) -> str | None:
@@ -136,25 +162,36 @@ def run(cfg: dict, st: dict, reason: str) -> None:
 
 
 def main() -> None:
+    load_config()
     if not SERVER or not TOKEN:
-        sys.exit("Defina SERVER_URL e INGEST_TOKEN (veja coletor/README.md).")
-    proc = start_local_service()
-    log("Coletor ativo. Verificando o painel a cada 1 minuto.")
+        sys.exit("Faltam o endereco do site e o token (veja coletor/README.md).")
     try:
-        while True:
-            try:
-                cfg = server("GET", "/api/collector/config")
-                st = load_state()
-                reason = is_due(cfg, st, datetime.now(BRT))
-                if reason:
-                    run(cfg, st, reason)
-            except httpx.HTTPError as e:
-                log(f"Servidor indisponivel: {e}")
-            time.sleep(POLL_SECONDS)
-    finally:
-        if proc:
-            proc.terminate()
+        server("GET", "/api/collector/config")
+    except httpx.HTTPStatusError as e:
+        sys.exit(f"O servidor recusou os dados ({e.response.status_code}). Confira o endereco e o token em {CONFIG_FILE.name}.")
+    except httpx.HTTPError as e:
+        sys.exit(f"Nao consegui falar com o servidor: {e}")
+    start_local_service()
+    log("Coletor ativo. Mantenha esta janela aberta. Verificando o painel a cada 1 minuto.")
+    while True:
+        try:
+            cfg = server("GET", "/api/collector/config")
+            st = load_state()
+            reason = is_due(cfg, st, datetime.now(BRT))
+            if reason:
+                run(cfg, st, reason)
+        except httpx.HTTPError as e:
+            log(f"Servidor indisponivel: {e}")
+        time.sleep(POLL_SECONDS)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass
+    except SystemExit as e:
+        print(e.code if isinstance(e.code, str) else "")
+        if FROZEN:
+            input("Pressione Enter para fechar.")
+        raise

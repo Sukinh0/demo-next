@@ -16,3 +16,4 @@ analise/
 Thumbs.db
 data/
 coletor/estado.json
+coletor/coletor-config.json

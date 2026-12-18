@@ -1,0 +1,42 @@
+name: Gerar executavel do coletor
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "coletor/**"
+      - "teste-fast-flights/**"
+      - ".github/workflows/build-coletor.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r coletor/requirements.txt pyinstaller
+      - name: Gerar coletor-next.exe
+        run: >
+          pyinstaller --onefile --name coletor-next
+          --paths teste-fast-flights --hidden-import main
+          --collect-submodules uvicorn
+          --collect-all fast_flights --collect-all primp --collect-all selectolax
+          coletor/coletor.py
+      - name: Teste rapido (o programa deve abrir e pedir a configuracao)
+        shell: bash
+        run: |
+          set +e
+          out=$(SERVER_URL=http://127.0.0.1:9 INGEST_TOKEN=x timeout 60 dist/coletor-next.exe 2>&1 < /dev/null)
+          echo "$out"
+          echo "$out" | grep -q "Nao consegui falar com o servidor"
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: coletor-latest
+          name: Coletor de voos (Windows)
+          body: Baixe o arquivo coletor-next.exe e siga as instrucoes do README da pasta coletor.
+          files: dist/coletor-next.exe
