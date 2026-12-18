@@ -39,6 +39,9 @@ def parse_all_flights(html: str):
         raise FlightsNotFound("no flights found; received error")
 
     payload = json.loads(data)
+    if not isinstance(payload, list) or len(payload) < 4:
+        # Resposta degenerada (sem blocos de voos): tratar como "sem dados" para repetir a consulta.
+        raise FlightsNotFound("resposta do Google sem blocos de voos")
 
     best = []
     if len(payload) > 2 and payload[2] and payload[2][0]:
@@ -105,7 +108,7 @@ def search_flights(
         # tenta de novo algumas vezes antes de desistir.
         result = None
         last_error = None
-        for attempt in range(3):
+        for attempt in range(5):
             try:
                 html = fetch_flights_html(query)
                 result = parse_all_flights(html)
@@ -113,7 +116,7 @@ def search_flights(
             except FlightsNotFound as exc:
                 last_error = exc
                 log.warning("Tentativa %d sem dados do Google: %s", attempt + 1, exc)
-                time.sleep(1.2)
+                time.sleep(1.5)
         if result is None:
             return JSONResponse(
                 status_code=404,
