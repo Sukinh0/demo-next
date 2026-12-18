@@ -61,6 +61,15 @@ def parse_all_flights(html: str):
     else:
         payload[3:4] = [[merged or None]]
 
+    # Em alguns IPs/regioes o Google omite os metadados de companhias/aliancas
+    # (payload[7][1]); a biblioteca quebra com IndexError. Os voos nao dependem deles.
+    try:
+        _ = payload[7][1][0], payload[7][1][1]
+    except (IndexError, TypeError):
+        while len(payload) < 8:
+            payload.append(None)
+        payload[7] = [None, [[], []]]
+
     return ff_parser.parse_js("data:" + json.dumps(payload) + ",0")
 
 
