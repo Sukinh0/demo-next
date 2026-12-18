@@ -9,6 +9,7 @@ import traceback
 from fastapi import FastAPI
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
+from primp import Client
 from selectolax.lexbor import LexborHTMLParser
 
 from fast_flights import (
@@ -18,6 +19,7 @@ from fast_flights import (
     create_query,
     fetch_flights_html,
 )
+from fast_flights.fetcher import URL as FLIGHTS_URL
 from fast_flights import parser as ff_parser
 
 log = logging.getLogger("flights")
@@ -37,13 +39,32 @@ _last_call = 0.0
 _cache = {}  # chave -> (expira_em, resultado)
 
 
+# Cookies de consentimento: sem eles, a partir de IPs de servidor o Google pode
+# devolver a pagina de consentimento (sem dados de voos).
+CONSENT_COOKIE = "SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg; CONSENT=YES+cb"
+
+
+def _diagnose(html):
+    low = html.lower()
+    title = LexborHTMLParser(html).css_first("title")
+    return "len=%d title=%r consent=%s unusual=%s captcha=%s" % (
+        len(html), (title.text()[:60] if title else None),
+        "consent" in low, "unusual traffic" in low, "captcha" in low or "recaptcha" in low)
+
+
 def _fetch_with_gap(query):
     global _last_call
     wait = MIN_GAP - (time.time() - _last_call)
     if wait > 0:
         time.sleep(wait)
     try:
-        return fetch_flights_html(query, proxy=PROXY)
+        client = Client(impersonate="chrome_145", impersonate_os="macos", referer=True,
+                        proxy=PROXY, cookie_store=True)
+        res = client.get(FLIGHTS_URL, params=query.params(), headers={"Cookie": CONSENT_COOKIE})
+        html = res.text
+        if "ds:1" not in html:
+            log.warning("Google sem ds:1 (HTTP %s): %s", getattr(res, "status_code", "?"), _diagnose(html))
+        return html
     finally:
         _last_call = time.time()
 
