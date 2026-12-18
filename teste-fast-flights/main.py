@@ -1,5 +1,8 @@
 import json
 import logging
+import os
+import random
+import threading
 import time
 import traceback
 
@@ -20,6 +23,29 @@ from fast_flights import parser as ff_parser
 log = logging.getLogger("flights")
 
 app = FastAPI(title="NextDestinos - Flights API")
+
+# --- Educacao com o Google -------------------------------------------------
+# Em servidor (IP de datacenter) o Google limita consultas em rajada e responde
+# paginas sem dados. Entao: uma consulta por vez, intervalo minimo entre elas,
+# espera crescente entre tentativas e cache curto dos resultados.
+PROXY = os.getenv("FLIGHTS_PROXY") or None        # opcional: http://usuario:senha@host:porta
+CACHE_TTL = int(os.getenv("FLIGHTS_CACHE_TTL", "1800"))   # segundos
+MIN_GAP = float(os.getenv("FLIGHTS_MIN_GAP", "2.0"))      # segundos entre consultas ao Google
+MAX_ATTEMPTS = int(os.getenv("FLIGHTS_ATTEMPTS", "6"))
+_lock = threading.Lock()
+_last_call = 0.0
+_cache = {}  # chave -> (expira_em, resultado)
+
+
+def _fetch_with_gap(query):
+    global _last_call
+    wait = MIN_GAP - (time.time() - _last_call)
+    if wait > 0:
+        time.sleep(wait)
+    try:
+        return fetch_flights_html(query, proxy=PROXY)
+    finally:
+        _last_call = time.time()
 
 
 def parse_all_flights(html: str):
@@ -104,24 +130,35 @@ def search_flights(
             currency=currency
         )
 
-        # O Google responde de vez em quando com "sem dados" (instabilidade):
-        # tenta de novo algumas vezes antes de desistir.
+        # Cache: repetir a mesma pesquisa nao volta a bater no Google.
+        key = (origin.upper(), destination.upper(), date, adults, currency)
+        hit = _cache.get(key)
+        if hit and hit[0] > time.time():
+            return jsonable_encoder(hit[1])
+
+        # O Google responde de vez em quando com "sem dados" (instabilidade/limite):
+        # tenta de novo, com espera crescente, antes de desistir.
         result = None
         last_error = None
-        for attempt in range(5):
-            try:
-                html = fetch_flights_html(query)
-                result = parse_all_flights(html)
-                break
-            except FlightsNotFound as exc:
-                last_error = exc
-                log.warning("Tentativa %d sem dados do Google: %s", attempt + 1, exc)
-                time.sleep(1.5)
+        with _lock:
+            hit = _cache.get(key)  # outra requisicao pode ter preenchido enquanto esperavamos
+            if hit and hit[0] > time.time():
+                return jsonable_encoder(hit[1])
+            for attempt in range(MAX_ATTEMPTS):
+                try:
+                    html = _fetch_with_gap(query)
+                    result = parse_all_flights(html)
+                    break
+                except FlightsNotFound as exc:
+                    last_error = exc
+                    log.warning("Tentativa %d sem dados do Google: %s", attempt + 1, exc)
+                    time.sleep(1.0 * (attempt + 1) + random.random())
         if result is None:
             return JSONResponse(
                 status_code=404,
                 content={"error": "not_found", "detail": str(last_error)},
             )
+        _cache[key] = (time.time() + CACHE_TTL, jsonable_encoder(result))
         return jsonable_encoder(result)
     except Exception as exc:  # mostra a causa real em vez de "Internal Server Error"
         log.error("Falha na busca de voos:\n%s", traceback.format_exc())

@@ -36,7 +36,7 @@ DEMO_DIR = Path(__file__).resolve().parent / "demo_data"
 
 FLIGHTS_URL = os.getenv("FLIGHTS_API_URL", "http://127.0.0.1:8001").rstrip("/")
 HOTELS_URL = os.getenv("HOTELS_API_URL", "http://127.0.0.1:8002").rstrip("/")
-FLIGHTS_TIMEOUT = float(os.getenv("FLIGHTS_TIMEOUT", "90"))
+FLIGHTS_TIMEOUT = float(os.getenv("FLIGHTS_TIMEOUT", "120"))
 HOTELS_TIMEOUT = float(os.getenv("HOTELS_TIMEOUT", "60"))
 AGENCY_NAME = os.getenv("AGENCY_NAME", "Next Destinos")
 # Numero oficial da agencia (somente digitos, com DDI+DDD, ex.: 5511999999999).
