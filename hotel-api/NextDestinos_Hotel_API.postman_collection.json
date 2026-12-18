@@ -1,0 +1,512 @@
+{
+  "info": {
+    "_postman_id": "5cbffa3b-98b6-4d3a-9be9-c3e3f078740a",
+    "name": "NextDestinos | Hotel API",
+    "description": "Servidor local, sem autenticação. Execute primeiro /health. Altere hotel_id pelo ID da busca e confira datas futuras.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8002",
+      "type": "string"
+    },
+    {
+      "key": "hotel_id",
+      "value": "ChYIhJvEzt34sfmCARoJL20vMDMzYnhzEAE",
+      "type": "string"
+    },
+    {
+      "key": "query",
+      "value": "Branch Hotel Maresias",
+      "type": "string"
+    },
+    {
+      "key": "destination",
+      "value": "Maresias, São Sebastião, Brasil",
+      "type": "string"
+    },
+    {
+      "key": "check_in",
+      "value": "2027-02-10",
+      "type": "string"
+    },
+    {
+      "key": "check_out",
+      "value": "2027-02-15",
+      "type": "string"
+    },
+    {
+      "key": "adults",
+      "value": "2",
+      "type": "string"
+    },
+    {
+      "key": "currency",
+      "value": "BRL",
+      "type": "string"
+    },
+    {
+      "key": "language",
+      "value": "pt",
+      "type": "string"
+    },
+    {
+      "key": "country",
+      "value": "BR",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 - Saúde do servidor",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/health",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "health"
+          ],
+          "query": []
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Resposta JSON', () => pm.response.json());"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Pesquisar hotéis",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/hotels/search?query={{query}}&check_in={{check_in}}&check_out={{check_out}}&adults={{adults}}&currency={{currency}}&language={{language}}&country={{country}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "hotels",
+            "search"
+          ],
+          "query": [
+            {
+              "key": "query",
+              "value": "{{query}}"
+            },
+            {
+              "key": "check_in",
+              "value": "{{check_in}}"
+            },
+            {
+              "key": "check_out",
+              "value": "{{check_out}}"
+            },
+            {
+              "key": "adults",
+              "value": "{{adults}}"
+            },
+            {
+              "key": "currency",
+              "value": "{{currency}}"
+            },
+            {
+              "key": "language",
+              "value": "{{language}}"
+            },
+            {
+              "key": "country",
+              "value": "{{country}}"
+            }
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Resposta JSON', () => pm.response.json());"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Detalhes do hotel",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/hotels/details?hotel={{hotel_id}}&check_in={{check_in}}&check_out={{check_out}}&adults={{adults}}&currency={{currency}}&language={{language}}&country={{country}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "hotels",
+            "details"
+          ],
+          "query": [
+            {
+              "key": "hotel",
+              "value": "{{hotel_id}}"
+            },
+            {
+              "key": "check_in",
+              "value": "{{check_in}}"
+            },
+            {
+              "key": "check_out",
+              "value": "{{check_out}}"
+            },
+            {
+              "key": "adults",
+              "value": "{{adults}}"
+            },
+            {
+              "key": "currency",
+              "value": "{{currency}}"
+            },
+            {
+              "key": "language",
+              "value": "{{language}}"
+            },
+            {
+              "key": "country",
+              "value": "{{country}}"
+            }
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Resposta JSON', () => pm.response.json());"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Tarifas do hotel",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/hotels/prices?hotel={{hotel_id}}&check_in={{check_in}}&check_out={{check_out}}&adults={{adults}}&currency={{currency}}&language={{language}}&country={{country}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "hotels",
+            "prices"
+          ],
+          "query": [
+            {
+              "key": "hotel",
+              "value": "{{hotel_id}}"
+            },
+            {
+              "key": "check_in",
+              "value": "{{check_in}}"
+            },
+            {
+              "key": "check_out",
+              "value": "{{check_out}}"
+            },
+            {
+              "key": "adults",
+              "value": "{{adults}}"
+            },
+            {
+              "key": "currency",
+              "value": "{{currency}}"
+            },
+            {
+              "key": "language",
+              "value": "{{language}}"
+            },
+            {
+              "key": "country",
+              "value": "{{country}}"
+            }
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Resposta JSON', () => pm.response.json());"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - Fotos do hotel",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/hotels/photos?hotel={{hotel_id}}&language={{language}}&country={{country}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "hotels",
+            "photos"
+          ],
+          "query": [
+            {
+              "key": "hotel",
+              "value": "{{hotel_id}}"
+            },
+            {
+              "key": "language",
+              "value": "{{language}}"
+            },
+            {
+              "key": "country",
+              "value": "{{country}}"
+            }
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Resposta JSON', () => pm.response.json());"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 - Avaliações do hotel",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/hotels/reviews?hotel={{hotel_id}}&language={{language}}&country={{country}}&limit=10",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "hotels",
+            "reviews"
+          ],
+          "query": [
+            {
+              "key": "hotel",
+              "value": "{{hotel_id}}"
+            },
+            {
+              "key": "language",
+              "value": "{{language}}"
+            },
+            {
+              "key": "country",
+              "value": "{{country}}"
+            },
+            {
+              "key": "limit",
+              "value": "10"
+            }
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Resposta JSON', () => pm.response.json());"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 - Autocomplete",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/places/autocomplete?query={{destination}}&language={{language}}&country={{country}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "places",
+            "autocomplete"
+          ],
+          "query": [
+            {
+              "key": "query",
+              "value": "{{destination}}"
+            },
+            {
+              "key": "language",
+              "value": "{{language}}"
+            },
+            {
+              "key": "country",
+              "value": "{{country}}"
+            }
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Resposta JSON', () => pm.response.json());"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 - Tendências de preços",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/places/price-trends?query={{destination}}&currency={{currency}}&language={{language}}&country={{country}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "places",
+            "price-trends"
+          ],
+          "query": [
+            {
+              "key": "query",
+              "value": "{{destination}}"
+            },
+            {
+              "key": "currency",
+              "value": "{{currency}}"
+            },
+            {
+              "key": "language",
+              "value": "{{language}}"
+            },
+            {
+              "key": "country",
+              "value": "{{country}}"
+            }
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Resposta JSON', () => pm.response.json());"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

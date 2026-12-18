@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Next Destinos — Sua próxima viagem começa aqui</title>
+  <meta name="description" content="Pesquise passagens aéreas e hospedagens, compare valores e monte a estimativa da sua viagem.">
+  <meta name="theme-color" content="#0b2545">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div id="demo-banner" class="demo-banner" hidden role="status">
+  <strong>MODO DEMONSTRAÇÃO — Dados previamente consultados</strong>
+  <span id="demo-banner-date"></span>
+  <button type="button" class="link-btn" id="btn-demo-fill">Carregar cenário de exemplo</button>
+</div>
+<div id="health-banner" class="health-banner" hidden role="alert"></div>
+
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="#topo" aria-label="Next Destinos — início">
+      <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#0f6e7c"/><path d="M7 18.5l18-8.2c.9-.4 1.6.5 1 1.3l-9.7 11.2c-.4.5-1.2.3-1.4-.3l-1.5-4.3-4.7-1.4c-.7-.2-.9-1.1-.2-1.4z" fill="#fff"/></svg>
+      <span class="brand-text">Next <b>Destinos</b></span>
+    </a>
+    <nav class="main-nav" aria-label="Navegação principal">
+      <button type="button" class="nav-btn" data-nav="flights">Voos</button>
+      <button type="button" class="nav-btn" data-nav="hotels">Hotéis</button>
+      <button type="button" class="nav-btn" data-nav="package">Pacotes</button>
+    </nav>
+    <button type="button" class="btn btn-contact" id="btn-contact">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.2 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.2-4.6-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.4.6c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1.1c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.2.1.8-.2 1.4z"/></svg>
+      <span>Fale conosco</span>
+    </button>
+  </div>
+</header>
+
+<main id="topo">
+  <!-- Banner principal -->
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="hero-overlay"></div>
+    <div class="container hero-content">
+      <p class="hero-eyebrow">Passagens + hospedagens em um só lugar</p>
+      <h1 id="hero-title">Sua próxima viagem começa aqui.</h1>
+      <p class="hero-sub">Pesquise passagens aéreas e hospedagens, compare valores, escolha suas opções e monte a estimativa da sua viagem. Depois é só chamar nossa equipe para confirmar.</p>
+    </div>
+  </section>
+
+  <!-- Área de pesquisa -->
+  <section class="container search-wrap" id="pesquisa" aria-label="Pesquisar viagem">
+    <div class="search-card">
+      <div class="tabs" role="tablist" aria-label="Tipo de pesquisa">
+        <button type="button" role="tab" class="tab" id="tab-flights" data-mode="flights" aria-selected="true">✈️ Voos</button>
+        <button type="button" role="tab" class="tab" id="tab-hotels" data-mode="hotels" aria-selected="false">🏨 Hotéis</button>
+        <button type="button" role="tab" class="tab" id="tab-package" data-mode="package" aria-selected="false">🧳 Pacotes <small>voo + hotel</small></button>
+      </div>
+
+      <form id="search-form" novalidate autocomplete="off">
+        <!-- Tipo de viagem (voos) -->
+        <fieldset class="trip-type" id="grp-triptype">
+          <legend class="sr-only">Tipo de viagem</legend>
+          <label class="radio"><input type="radio" name="triptype" value="roundtrip" checked> Ida e volta</label>
+          <label class="radio"><input type="radio" name="triptype" value="oneway"> Somente ida</label>
+        </fieldset>
+
+        <div class="fields">
+          <div class="field field-wide" data-for="flights package">
+            <label for="f-origin">Origem</label>
+            <select id="f-origin" name="origin"></select>
+          </div>
+          <div class="field field-wide" data-for="flights package">
+            <label for="f-dest">Destino</label>
+            <select id="f-dest" name="destination"></select>
+          </div>
+          <div class="field" data-for="hotels package">
+            <label for="f-city" id="lbl-city">Cidade ou nome do hotel</label>
+            <input id="f-city" name="city" type="text" list="cities" maxlength="100" placeholder="Ex.: Recife">
+            <datalist id="cities"></datalist>
+          </div>
+          <div class="field" data-for="flights package">
+            <label for="f-depart">Data de ida</label>
+            <input id="f-depart" name="depart" type="date">
+          </div>
+          <div class="field" data-for="flights package" id="fld-return">
+            <label for="f-return">Data de volta</label>
+            <input id="f-return" name="return" type="date">
+          </div>
+          <div class="field" data-for="hotels">
+            <label for="f-checkin">Check-in</label>
+            <input id="f-checkin" name="checkin" type="date">
+          </div>
+          <div class="field" data-for="hotels">
+            <label for="f-checkout">Check-out</label>
+            <input id="f-checkout" name="checkout" type="date">
+          </div>
+          <div class="field field-small" data-for="flights hotels package">
+            <label for="f-adults">Adultos</label>
+            <input id="f-adults" name="adults" type="number" min="1" max="8" value="1" inputmode="numeric">
+          </div>
+        </div>
+
+        <p class="form-error" id="form-error" role="alert" hidden></p>
+
+        <div class="search-foot">
+          <button type="submit" class="btn btn-primary btn-search" id="btn-search">🔍 Pesquisar</button>
+          <label class="switch" title="Usa respostas previamente salvas, sem acessar os serviços">
+            <input type="checkbox" id="chk-demo">
+            <span class="switch-ui" aria-hidden="true"></span>
+            <span>Modo demonstração</span>
+          </label>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- Resultados + resumo -->
+  <section class="container workspace" id="resultados" hidden>
+    <div class="results-col" id="results-col">
+      <div id="sec-flights" hidden></div>
+      <div id="sec-hotels" hidden></div>
+    </div>
+
+    <aside class="summary" id="summary" aria-label="Resumo da viagem">
+      <div class="summary-head">
+        <h2>Resumo da viagem</h2>
+        <button type="button" class="icon-btn summary-close" id="btn-summary-close" aria-label="Fechar resumo">✕</button>
+      </div>
+      <div id="summary-body"></div>
+    </aside>
+  </section>
+
+  <!-- Destinos em destaque -->
+  <section class="container featured" aria-labelledby="feat-title">
+    <h2 id="feat-title">Destinos para inspirar</h2>
+    <div class="featured-grid" id="featured-grid"></div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <p><strong>Next Destinos</strong> — protótipo demonstrativo. Não realiza reservas, pagamentos ou emissão de passagens.</p>
+    <p class="muted">Os dados são obtidos de ferramentas de consulta de terceiros; a utilização comercial dos dados e fotografias deve ser validada antes da implantação definitiva.</p>
+  </div>
+</footer>
+
+<!-- Barra de resumo (mobile) -->
+<div class="summary-bar" id="summary-bar" hidden>
+  <div><small>Total estimado</small><strong id="bar-total">—</strong></div>
+  <button type="button" class="btn btn-primary" id="btn-summary-open">Ver resumo</button>
+</div>
+<div class="scrim" id="scrim" hidden></div>
+
+<!-- Modal de detalhes do hotel -->
+<div class="modal" id="hotel-modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <div class="modal-box">
+    <button type="button" class="icon-btn modal-close" id="modal-close" aria-label="Fechar detalhes">✕</button>
+    <div id="modal-body"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="js/script.js"></script>
+</body>
+</html>

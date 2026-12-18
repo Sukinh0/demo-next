@@ -1,0 +1,24 @@
+{
+ "queried_at": "2026-12-17",
+ "scenario": {
+  "flights": [
+   {
+    "origin": "GRU",
+    "destination": "REC",
+    "date": "2027-02-10"
+   },
+   {
+    "origin": "REC",
+    "destination": "GRU",
+    "date": "2027-02-17"
+   }
+  ],
+  "hotels": {
+   "query": "Recife",
+   "check_in": "2027-02-10",
+   "check_out": "2027-02-17",
+   "adults": 1
+  },
+  "adults": 1
+ }
+}
