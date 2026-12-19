@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import time
 import hmac
 import json
 import os
@@ -30,8 +31,10 @@ from fastapi.staticfiles import StaticFiles
 
 try:
     from . import store
+    from .airports import GROUPS, pairs as airport_pairs
 except ImportError:  # executado fora do pacote
     import store  # type: ignore
+    from airports import GROUPS, pairs as airport_pairs  # type: ignore
 
 # ---------------------------------------------------------------------------
 # Configuracao (centralizada; pode ser alterada por variaveis de ambiente)
@@ -348,6 +351,35 @@ def build_flights_payload(raw: Any, source: str, req: dict, queried_at: Optional
             "price_scope_confirmed": True, "flights": flights}  # preco = total do grupo (verificado: cresce com o n. de adultos)
 
 
+GROUP_LIVE_MAX = int(os.getenv("GROUP_LIVE_MAX", "2"))        # consultas ao vivo por pesquisa em grupo
+GROUP_LIVE_BUDGET = float(os.getenv("GROUP_LIVE_BUDGET", "80"))  # segundos
+
+
+async def flights_pair(request: Request, o: str, d: str, day: str, n: int, cur: str, allow_live: bool = True):
+    """Um par de aeroportos: cache recente -> ao vivo -> ultimo valor guardado.
+    Retorna (raw, source, queried_at); sem cache e sem consulta ao vivo, (None, 'missing', None)."""
+    use_cache = cur == DEFAULT_CURRENCY
+    cached = store.get_flights(o, d, day, n) if use_cache else None
+    if cached:
+        max_age = (store.get_config()["settings"]["frequency_days"] + 1) * 86400
+        age = (datetime.now(timezone.utc) - datetime.fromisoformat(cached["fetched_at"])).total_seconds()
+        if age <= max_age:
+            return cached["raw"], "cache", cached["fetched_at"]
+    if not allow_live:
+        return (cached["raw"], "cache_stale", cached["fetched_at"]) if cached else (None, "missing", None)
+    try:
+        raw = await upstream(request, FLIGHTS_URL, "/flights",
+                             {"origin": o, "destination": d, "date": day, "adults": n, "currency": cur},
+                             FLIGHTS_TIMEOUT, "passagens aéreas")
+    except ApiError:
+        if cached:
+            return cached["raw"], "cache_stale", cached["fetched_at"]
+        raise
+    if use_cache and isinstance(raw, list) and raw:
+        store.put_flights(o, d, day, n, raw)
+    return raw, "live", None
+
+
 @app.get("/api/flights")
 async def api_flights(request: Request, origin: str, destination: str, date: str, adults: int = 1,
                       currency: str = DEFAULT_CURRENCY, demo: bool = False):
@@ -366,25 +398,38 @@ async def api_flights(request: Request, origin: str, destination: str, date: str
         raw = load_demo(f"flights_{o}_{d}_{req['date']}.json")
         return build_flights_payload(raw, "demo", req)
 
-    # Ordem: cache recente -> consulta ao vivo -> ultimo valor guardado (se a consulta falhar).
-    use_cache = cur == DEFAULT_CURRENCY
-    cached = store.get_flights(o, d, req["date"], n) if use_cache else None
-    if cached:
-        max_age = (store.get_config()["settings"]["frequency_days"] + 1) * 86400
-        age = (datetime.now(timezone.utc) - datetime.fromisoformat(cached["fetched_at"])).total_seconds()
-        if age <= max_age:
-            return build_flights_payload(cached["raw"], "cache", req, cached["fetched_at"])
-    try:
-        raw = await upstream(request, FLIGHTS_URL, "/flights",
-                             {"origin": o, "destination": d, "date": req["date"], "adults": n, "currency": cur},
-                             FLIGHTS_TIMEOUT, "passagens aéreas")
-    except ApiError:
-        if cached:
-            return build_flights_payload(cached["raw"], "cache_stale", req, cached["fetched_at"])
-        raise
-    if use_cache and isinstance(raw, list) and raw:
-        store.put_flights(o, d, req["date"], n, raw)
-    return build_flights_payload(raw, "live", req)
+    prs = airport_pairs(o, d)
+    if not prs:
+        raise ApiError(422, "invalid_params", "Origem e destino não podem ser iguais.", "destination")
+    if len(prs) == 1:
+        raw, source, queried_at = await flights_pair(request, prs[0][0], prs[0][1], req["date"], n, cur)
+        return build_flights_payload(raw, source, req, queried_at)
+
+    # Grupo de aeroportos (ex.: todos de SP): junta os resultados de cada par de aeroportos.
+    parts, missing, last_err = [], [], None
+    for a_, b_ in prs:  # 1a passada: so o que ja esta guardado
+        raw, source, qa = await flights_pair(request, a_, b_, req["date"], n, cur, allow_live=False)
+        (parts if raw else missing).append((raw, source, qa) if raw else (a_, b_))
+    deadline = time.monotonic() + GROUP_LIVE_BUDGET
+    still = []
+    for i, (a_, b_) in enumerate(missing):  # 2a passada: poucas consultas ao vivo, dentro do tempo
+        if i >= GROUP_LIVE_MAX or time.monotonic() > deadline:
+            still.append((a_, b_))
+            continue
+        try:
+            parts.append(await flights_pair(request, a_, b_, req["date"], n, cur))
+        except ApiError as e:
+            last_err = e
+            still.append((a_, b_))
+    if not parts:
+        raise last_err or ApiError(502, "upstream_error", "Não foi possível consultar os aeroportos agora. Tente novamente em instantes.")
+    sources = {p[1] for p in parts}
+    source = "cache_stale" if "cache_stale" in sources else ("cache" if "cache" in sources else "live")
+    times = [p[2] for p in parts if p[2]]
+    payload = build_flights_payload([f for p in parts for f in p[0]], source, req, min(times) if times else None)
+    payload["group"] = True
+    payload["missing_pairs"] = [f"{x}→{y}" for x, y in still]
+    return payload
 
 
 # ---------------------------------------------------------------------------
@@ -700,7 +745,7 @@ def _clean_routes(items: Any) -> list[dict]:
 @app.get("/api/collector/config")
 async def collector_config(x_ingest_token: Optional[str] = Header(None)):
     _auth(INGEST_TOKEN, x_ingest_token, "INGEST_TOKEN")
-    return {"ok": True, **store.get_config()}
+    return {"ok": True, **store.get_config(), "groups": GROUPS}
 
 
 @app.post("/api/collector/ingest")
@@ -729,7 +774,7 @@ async def collector_status(request: Request, x_ingest_token: Optional[str] = Hea
 @app.get("/api/admin/config")
 async def admin_get(x_admin_key: Optional[str] = Header(None)):
     _auth(ADMIN_PASSWORD, x_admin_key, "ADMIN_PASSWORD")
-    return {"ok": True, **store.get_config(), "cache": store.cache_stats()}
+    return {"ok": True, **store.get_config(), "groups": GROUPS, "cache": store.cache_stats()}
 
 
 @app.put("/api/admin/config")
@@ -737,10 +782,15 @@ async def admin_put(request: Request, x_admin_key: Optional[str] = Header(None))
     _auth(ADMIN_PASSWORD, x_admin_key, "ADMIN_PASSWORD")
     body = await request.json()
     st = body.get("settings") or {}
-    freq, hour, window = int(st.get("frequency_days", 1)), int(st.get("hour", 3)), int(st.get("window_days", 30))
-    if freq not in store.FREQUENCIES or not 0 <= hour <= 23 or not 7 <= window <= 60:
-        raise ApiError(422, "invalid_params", "Frequência (1, 3 ou 7 dias), horário (0-23) ou janela (7-60 dias) inválidos.")
-    cfg = store.update_config({"frequency_days": freq, "hour": hour, "window_days": window}, _clean_routes(body.get("routes")))
+    raw_hours = st.get("hours", [st.get("hour", 3)])
+    try:
+        hours = sorted({int(h) for h in raw_hours})
+        freq, window = int(st.get("frequency_days", 1)), int(st.get("window_days", 30))
+    except (TypeError, ValueError):
+        raise ApiError(422, "invalid_params", "Valores de configuração inválidos.")
+    if freq not in store.FREQUENCIES or not 1 <= len(hours) <= 6 or any(not 0 <= h <= 23 for h in hours) or not 7 <= window <= 60:
+        raise ApiError(422, "invalid_params", "Frequência (1, 3 ou 7 dias), horários (de 1 a 6, entre 0 e 23) ou janela (7-60 dias) inválidos.")
+    cfg = store.update_config({"frequency_days": freq, "hours": hours, "window_days": window}, _clean_routes(body.get("routes")))
     return {"ok": True, **cfg, "cache": store.cache_stats()}
 
 

@@ -4,35 +4,7 @@
 /* ======================================================================
    Dados estáticos
    ====================================================================== */
-const AIRPORTS = [
-  { code: 'GRU', city: 'São Paulo', label: 'São Paulo — GRU (Guarulhos)' },
-  { code: 'CGH', city: 'São Paulo', label: 'São Paulo — CGH (Congonhas)' },
-  { code: 'VCP', city: 'Campinas', label: 'Campinas — VCP (Viracopos)' },
-  { code: 'GIG', city: 'Rio de Janeiro', label: 'Rio de Janeiro — GIG (Galeão)' },
-  { code: 'SDU', city: 'Rio de Janeiro', label: 'Rio de Janeiro — SDU (Santos Dumont)' },
-  { code: 'BSB', city: 'Brasília', label: 'Brasília — BSB' },
-  { code: 'CNF', city: 'Belo Horizonte', label: 'Belo Horizonte — CNF (Confins)' },
-  { code: 'SSA', city: 'Salvador', label: 'Salvador — SSA' },
-  { code: 'REC', city: 'Recife', label: 'Recife — REC' },
-  { code: 'FOR', city: 'Fortaleza', label: 'Fortaleza — FOR' },
-  { code: 'MCZ', city: 'Maceió', label: 'Maceió — MCZ' },
-  { code: 'FLN', city: 'Florianópolis', label: 'Florianópolis — FLN' },
-  { code: 'POA', city: 'Porto Alegre', label: 'Porto Alegre — POA' },
-  { code: 'CWB', city: 'Curitiba', label: 'Curitiba — CWB' },
-  { code: 'NAT', city: 'Natal', label: 'Natal — NAT' },
-  { code: 'JPA', city: 'João Pessoa', label: 'João Pessoa — JPA' },
-  { code: 'AJU', city: 'Aracaju', label: 'Aracaju — AJU' },
-  { code: 'SLZ', city: 'São Luís', label: 'São Luís — SLZ' },
-  { code: 'BEL', city: 'Belém', label: 'Belém — BEL' },
-  { code: 'MAO', city: 'Manaus', label: 'Manaus — MAO' },
-  { code: 'VIX', city: 'Vitória', label: 'Vitória — VIX' },
-  { code: 'GYN', city: 'Goiânia', label: 'Goiânia — GYN' },
-  { code: 'BPS', city: 'Porto Seguro', label: 'Porto Seguro — BPS' },
-  { code: 'IGU', city: 'Foz do Iguaçu', label: 'Foz do Iguaçu — IGU' },
-  { code: 'CGB', city: 'Cuiabá', label: 'Cuiabá — CGB' },
-  { code: 'CGR', city: 'Campo Grande', label: 'Campo Grande — CGR' },
-];
-const AIRPORT = Object.fromEntries(AIRPORTS.map(a => [a.code, a]));
+// AIRPORTS e AIRPORT vêm de js/airports.js
 
 const FEATURED = [
   { city: 'Recife', code: 'REC', emoji: '🏖️', sub: 'Pernambuco', bg: 'linear-gradient(135deg,#0f6e7c,#f4b27a)' },
@@ -158,7 +130,9 @@ function setDefaultDates() {
 }
 
 function fillAirports() {
-  const opts = AIRPORTS.map(a => `<option value="${a.code}">${esc(a.label)}</option>`).join('');
+  const grp = (title, list) => `<optgroup label="${title}">` + list.map(a => `<option value="${a.code}">${esc(a.label)}</option>`).join('') + '</optgroup>';
+  const opts = grp('Todos os aeroportos da cidade', AIRPORTS.filter(a => a.region === 'group'))
+    + grp('Brasil', AIRPORTS.filter(a => a.region === 'br')) + grp('Exterior', AIRPORTS.filter(a => a.region === 'int'));
   $('#f-origin').innerHTML = opts; $('#f-dest').innerHTML = opts;
   const cities = [...new Set(AIRPORTS.map(a => a.city))];
   $('#cities').innerHTML = cities.map(c => `<option value="${esc(c)}"></option>`).join('');
@@ -330,7 +304,8 @@ function readForm() {
   const depart = $('#f-depart').value;
   const roundtrip = mode === 'package' || $('input[name=triptype]:checked').value === 'roundtrip';
   const ret = roundtrip ? $('#f-return').value : null;
-  if (origin === destination) return formError('Origem e destino não podem ser o mesmo aeroporto.') && null;
+  const expand = c => (AIRPORT[c] && AIRPORT[c].members) || [c];
+  if (expand(origin).every(a => expand(destination).includes(a)) || origin === destination) return formError('Origem e destino não podem ser o mesmo aeroporto.') && null;
   if (!depart) return formError('Informe a data de ida.') && null;
   if (depart < today) return formError('A data de ida não pode estar no passado.') && null;
   if (roundtrip && !ret) return formError('Informe a data de volta.') && null;
@@ -460,6 +435,8 @@ function renderFlights() {
     const stale = cached.some(x => x.source === 'cache_stale');
     html += `<div class="notice">Valores de referência consultados em <strong>${when}</strong>${stale ? ' (a consulta em tempo real está indisponível no momento)' : ''}. Disponibilidade e preço final são confirmados pela nossa equipe.</div>`;
   }
+  const miss = legs.map(l => state.legs[l]?.data?.missing_pairs || []).flat();
+  if (miss.length) html += `<div class="notice">Alguns aeroportos do grupo ainda não têm valores guardados e não puderam ser consultados agora: ${[...new Set(miss)].join(', ')}.</div>`;
   if (t.roundtrip) html += `<div class="notice">O preço de ida e volta é a <strong>soma de duas pesquisas independentes</strong> (ida e volta), e não necessariamente uma tarifa oficial de ida e volta.</div>`;
   html += `<div class="notice warn">* Preços estimados. A fonte de passagens não informa a moeda: o valor foi solicitado em reais (BRL), mas isso não pode ser confirmado.${t.adults > 1 ? ' Para ' + t.adults + ' adultos, o valor de cada voo já é o total do grupo (nos testes, cresce na proporção do número de passageiros); por isso não é multiplicado.' : ''}</div>`;
   if (t.roundtrip) {

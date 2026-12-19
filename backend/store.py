@@ -16,7 +16,7 @@ CONFIG_FILE = DATA_DIR / "config.json"
 FLIGHTS_DIR = DATA_DIR / "flights"
 _lock = threading.Lock()
 
-DEFAULT_SETTINGS = {"frequency_days": 1, "hour": 3, "window_days": 30, "run_now_at": None}
+DEFAULT_SETTINGS = {"frequency_days": 1, "hours": [3], "window_days": 30, "run_now_at": None}
 FREQUENCIES = (1, 3, 7)
 
 
@@ -39,11 +39,19 @@ def _write(path: Path, data: Any) -> None:
 
 
 # ---------------------------------------------------------------- configuracao
+def _settings(cfg: dict) -> dict:
+    saved = dict(cfg.get("settings") or {})
+    if "hours" not in saved and "hour" in saved:  # configuracao antiga (um unico horario)
+        saved["hours"] = [saved["hour"]]
+    saved.pop("hour", None)
+    return {**DEFAULT_SETTINGS, **saved}
+
+
 def get_config() -> dict:
     with _lock:
         cfg = _read(CONFIG_FILE, {})
     return {
-        "settings": {**DEFAULT_SETTINGS, **(cfg.get("settings") or {})},
+        "settings": _settings(cfg),
         "routes": cfg.get("routes") or [],
         "status": cfg.get("status") or {},
     }
@@ -56,7 +64,7 @@ def _save(cfg: dict) -> None:
 def update_config(settings: dict, routes: list) -> dict:
     with _lock:
         cfg = _read(CONFIG_FILE, {})
-        cur = {**DEFAULT_SETTINGS, **(cfg.get("settings") or {})}
+        cur = _settings(cfg)
         cur.update(settings)
         cfg["settings"], cfg["routes"] = cur, routes
         _save(cfg)
@@ -66,7 +74,7 @@ def update_config(settings: dict, routes: list) -> dict:
 def request_run_now() -> None:
     with _lock:
         cfg = _read(CONFIG_FILE, {})
-        cur = {**DEFAULT_SETTINGS, **(cfg.get("settings") or {})}
+        cur = _settings(cfg)
         cur["run_now_at"] = _now()
         cfg["settings"] = cur
         _save(cfg)

@@ -10,7 +10,7 @@
   h1{font-size:1.4rem;color:#0b2545} section{background:#fff;border:1px solid #dde3ec;border-radius:10px;padding:16px;margin:16px 0}
   label{display:inline-flex;flex-direction:column;font-size:.85rem;gap:4px;margin-right:14px}
   input,select{padding:7px;border:1px solid #b8c2d1;border-radius:6px;font-size:1rem}
-  input.iata{width:72px;text-transform:uppercase} input.num{width:64px}
+  input.iata{width:84px;text-transform:uppercase} .chip{display:inline-flex;align-items:center;gap:6px;background:#e6ecff;color:#0b2545;border-radius:999px;padding:4px 10px;margin:0 6px 6px 0;font-size:.9rem} .chip button{padding:0 4px;background:transparent;color:#a11;font-size:1rem} input.num{width:64px}
   table{width:100%;border-collapse:collapse} td,th{padding:6px 4px;text-align:left;font-size:.9rem}
   button{padding:8px 14px;border:0;border-radius:6px;background:#0b2545;color:#fff;font-size:.95rem;cursor:pointer}
   button.sec{background:#e3e9f2;color:#0b2545} button.del{background:#fde8e8;color:#a11}
@@ -31,20 +31,25 @@
     <label>Frequência
       <select id="freq"><option value="1">Todo dia</option><option value="3">A cada 3 dias</option><option value="7">Uma vez por semana</option></select>
     </label>
-    <label>Horário (Brasília)<select id="hour"></select></label>
+    <div style="margin:12px 0 4px"><span class="muted">Horários de busca (Brasília) — até 6 por dia</span>
+      <div id="hourchips" style="margin:6px 0"></div>
+      <select id="hour"></select> <button class="sec" id="addhour" type="button">+ Adicionar horário</button></div>
     <label>Janela de datas (dias à frente)<input class="num" id="window" type="number" min="7" max="60"></label>
-    <p class="muted">Para cada rota, o coletor consulta todas as datas dos próximos dias da janela e guarda os valores de referência.</p>
+    <p class="muted">Para cada rota, o coletor consulta todas as datas dos próximos dias da janela e guarda os valores de referência. Com frequência de 3 ou 7 dias, os horários valem nos dias de atualização.</p>
   </section>
   <section>
     <h2 style="font-size:1.05rem;margin-top:0">Rotas</h2>
     <table><thead><tr><th>Origem</th><th>Destino</th><th>Adultos</th><th>Ida e volta</th><th></th></tr></thead><tbody id="rows"></tbody></table>
     <p><button class="sec" id="add" type="button">+ Adicionar rota</button></p>
-    <p class="muted">Use o código do aeroporto (3 letras), por exemplo GRU, CGH, MAO, BOG, BRC. "Ida e volta" também monitora o trecho inverso.</p>
+    <p class="muted">Escolha na lista ou digite o código de 3 letras. Opções como <b>SAO</b> (São Paulo — todos os aeroportos) buscam GRU, CGH e VCP de uma vez; também há destinos fora do Brasil (BOG, BRC, EZE, MIA, LIS...). "Ida e volta" também monitora o trecho inverso.</p>
+    <p id="est" class="muted"></p>
+    <datalist id="iata"></datalist>
   </section>
   <p><button id="save" type="button">Salvar</button> <button class="sec" id="run" type="button">Atualizar agora</button></p>
   <div id="msg"></div>
   <section><h2 style="font-size:1.05rem;margin-top:0">Situação</h2><div id="status" class="muted"></div></section>
 </div>
+<script src="js/airports.js"></script>
 <script src="js/admin.js"></script>
 </body>
 </html>

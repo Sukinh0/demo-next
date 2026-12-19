@@ -92,31 +92,50 @@ def load_config() -> None:
         SERVER = "https://" + SERVER
 
 
+DEFAULT_GROUPS = {"SAO": ["GRU", "CGH", "VCP"], "RIO": ["GIG", "SDU"], "BUE": ["EZE", "AEP"],
+                  "NYC": ["JFK", "EWR", "LGA"], "PAR": ["CDG", "ORY"], "LON": ["LHR", "LGW"]}
+
+
 def is_due(cfg: dict, st: dict, now: datetime) -> str | None:
     s = cfg["settings"]
     run_now = s.get("run_now_at")
     if run_now and run_now > st.get("run_now_seen", ""):
         return "run_now"
-    if now.hour < int(s["hour"]):
-        return None
-    last = st.get("last_run_at")
-    if not last:
+    hours = sorted(int(h) for h in (s.get("hours") or [s.get("hour", 3)]))
+    slots = [now.replace(hour=h, minute=0, second=0, microsecond=0) for h in hours if h <= now.hour]
+    if not slots:
+        return None  # ainda nao chegou o primeiro horario de hoje
+    last_iso = st.get("last_run_at")
+    if not last_iso:
         return "schedule"
-    days = (now.date() - datetime.fromisoformat(last).astimezone(BRT).date()).days
-    return "schedule" if days >= int(s["frequency_days"]) else None
+    last = datetime.fromisoformat(last_iso).astimezone(BRT)
+    if last >= slots[-1]:
+        return None  # ja rodou neste horario
+    days = (now.date() - last.date()).days
+    # no dia de uma rodada, os demais horarios tambem rodam; nos outros dias vale a frequencia
+    return "schedule" if days == 0 or days >= int(s["frequency_days"]) else None
 
 
 def jobs(cfg: dict) -> list[tuple[str, str, str, int]]:
     window = int(cfg["settings"]["window_days"])
+    groups = cfg.get("groups") or DEFAULT_GROUPS
+    expand = lambda c: groups.get(c, [c])  # noqa: E731
     today = datetime.now(BRT).date()
-    out = []
+    out, seen = [], set()
     for r in cfg["routes"]:
-        pairs = [(r["origin"], r["destination"])]
+        legs = [(r["origin"], r["destination"])]
         if r.get("both_ways"):
-            pairs.append((r["destination"], r["origin"]))
-        for o, d in pairs:
-            for i in range(1, window + 1):
-                out.append((o, d, (today + timedelta(days=i)).isoformat(), int(r.get("adults", 1))))
+            legs.append((r["destination"], r["origin"]))
+        for a, b in legs:
+            for o in expand(a):
+                for d in expand(b):
+                    if o == d:
+                        continue
+                    for i in range(1, window + 1):
+                        job = (o, d, (today + timedelta(days=i)).isoformat(), int(r.get("adults", 1)))
+                        if job not in seen:
+                            seen.add(job)
+                            out.append(job)
     return out
 
 
